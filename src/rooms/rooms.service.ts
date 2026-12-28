@@ -1,7 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { duplicateKeyToConflict } from '../common/duplicate-key.js';
+import {
+  RoomSchedule,
+  RoomScheduleStatus,
+} from '../room-schedules/room-schedule.model.js';
 import { Room, RoomStatus, type RoomDocument } from './room.model.js';
 import type { CreateRoomDto, UpdateRoomDto } from './rooms.schemas.js';
 
@@ -11,6 +19,8 @@ const NUMBER_TAKEN = 'Комната с таким номером уже сущ�
 export class RoomsService {
   constructor(
     @InjectModel(Room.name) private readonly roomModel: Model<Room>,
+    @InjectModel(RoomSchedule.name)
+    private readonly roomScheduleModel: Model<RoomSchedule>,
   ) {}
 
   async create(dto: CreateRoomDto): Promise<RoomDocument> {
@@ -50,8 +60,19 @@ export class RoomsService {
     }
   }
 
-  // Soft delete: запись остаётся в базе, меняется только статус
+  // Soft delete: запись остаётся в базе, меняется только статус.
+  // Комнату с активными бронями удалить нельзя: сначала их нужно отменить.
   async remove(id: string): Promise<void> {
+    const room = await this.findOne(id);
+    const booking = await this.roomScheduleModel
+      .exists({ roomId: room._id, status: RoomScheduleStatus.Booked })
+      .exec();
+    if (booking) {
+      throw new ConflictException(
+        'Нельзя удалить комнату с активными бронированиями',
+      );
+    }
+
     const { matchedCount } = await this.roomModel
       .updateOne(
         { _id: id, status: RoomStatus.Active },
