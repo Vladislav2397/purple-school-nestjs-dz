@@ -8,9 +8,9 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { objectIdSchema } from '../common/object-id.schema.js';
 import {
   createRoomScheduleSchema,
-  objectIdSchema,
   updateRoomScheduleSchema,
   type CreateRoomScheduleDto,
   type UpdateRoomScheduleDto,

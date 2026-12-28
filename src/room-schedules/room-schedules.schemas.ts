@@ -1,8 +1,5 @@
 import { z } from 'zod';
-
-export const objectIdSchema = z
-  .string()
-  .regex(/^[0-9a-f]{24}$/i, 'Некорректный идентификатор');
+import { objectIdSchema } from '../common/object-id.schema.js';
 
 export const createRoomScheduleSchema = z.strictObject({
   roomId: objectIdSchema,

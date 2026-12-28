@@ -3,36 +3,50 @@ import {
   Controller,
   Delete,
   Get,
-  NotImplementedException,
+  HttpCode,
   Param,
   Patch,
   Post,
 } from '@nestjs/common';
+import { objectIdSchema } from '../common/object-id.schema.js';
+import {
+  createRoomSchema,
+  updateRoomSchema,
+  type CreateRoomDto,
+  type UpdateRoomDto,
+} from './rooms.schemas.js';
+import { RoomsService } from './rooms.service.js';
 
 @Controller('rooms')
 export class RoomsController {
+  constructor(private readonly roomsService: RoomsService) {}
+
   @Post()
-  create(@Body() _body: unknown) {
-    throw new NotImplementedException();
+  create(@Body({ schema: createRoomSchema }) dto: CreateRoomDto) {
+    return this.roomsService.create(dto);
   }
 
   @Get()
   findAll() {
-    throw new NotImplementedException();
+    return this.roomsService.findAll();
   }
 
   @Get(':id')
-  findOne(@Param('id') _id: string) {
-    throw new NotImplementedException();
+  findOne(@Param('id', { schema: objectIdSchema }) id: string) {
+    return this.roomsService.findOne(id);
   }
 
   @Patch(':id')
-  update(@Param('id') _id: string, @Body() _body: unknown) {
-    throw new NotImplementedException();
+  update(
+    @Param('id', { schema: objectIdSchema }) id: string,
+    @Body({ schema: updateRoomSchema }) dto: UpdateRoomDto,
+  ) {
+    return this.roomsService.update(id, dto);
   }
 
   @Delete(':id')
-  remove(@Param('id') _id: string) {
-    throw new NotImplementedException();
+  @HttpCode(204)
+  remove(@Param('id', { schema: objectIdSchema }) id: string) {
+    return this.roomsService.remove(id);
   }
 }
