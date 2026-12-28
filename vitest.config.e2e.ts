@@ -6,5 +6,9 @@ export default defineConfig({
     globals: true,
     root: './',
     include: ['**/*.e2e-spec.ts'],
+    env: {
+      MONGODB_URI:
+        'mongodb://admin:admin@localhost:27017/nestjs-dz-test?authSource=admin',
+    },
   },
 });
