@@ -1,5 +1,4 @@
 import { Types } from 'mongoose';
-import request from 'supertest';
 import { RoomScheduleStatus } from '../src/room-schedules/room-schedule.model.js';
 import { RoomStatus, RoomType, type Room } from '../src/rooms/room.model.js';
 import { createTestApp, type TestApp } from './test-app.js';
@@ -26,10 +25,7 @@ describe('Rooms (e2e)', () => {
     it('создаёт комнату со всеми полями', async () => {
       const dto = { number: 101, type: RoomType.Suite, hasSeaView: true };
 
-      const { body } = await request(testApp.server)
-        .post('/rooms')
-        .send(dto)
-        .expect(201);
+      const { body } = await testApp.api.post('/rooms').send(dto).expect(201);
 
       expect(body).toMatchObject({ ...dto, status: RoomStatus.Active });
       const saved = await testApp.roomModel.findById(body._id).lean();
@@ -37,7 +33,7 @@ describe('Rooms (e2e)', () => {
     });
 
     it('подставляет hasSeaView = false, если поле не передано', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .post('/rooms')
         .send({ number: 101, type: RoomType.Standard })
         .expect(201);
@@ -48,7 +44,7 @@ describe('Rooms (e2e)', () => {
     it('позволяет занять номер удалённой комнаты', async () => {
       await seedRoom({ status: RoomStatus.Deleted });
 
-      await request(testApp.server)
+      await testApp.api
         .post('/rooms')
         .send({ number: 101, type: RoomType.Standard })
         .expect(201);
@@ -57,7 +53,7 @@ describe('Rooms (e2e)', () => {
     it('возвращает 409, если номер уже занят', async () => {
       await seedRoom();
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .post('/rooms')
         .send({ number: 101, type: RoomType.Comfort })
         .expect(409);
@@ -105,10 +101,7 @@ describe('Rooms (e2e)', () => {
         ['Unrecognized key: "status"'],
       ],
     ])('возвращает 400: %s', async (_case, dto, messages) => {
-      const { body } = await request(testApp.server)
-        .post('/rooms')
-        .send(dto)
-        .expect(400);
+      const { body } = await testApp.api.post('/rooms').send(dto).expect(400);
 
       expect(body.message).toEqual(messages);
       expect(await testApp.roomModel.countDocuments()).toBe(0);
@@ -117,7 +110,7 @@ describe('Rooms (e2e)', () => {
 
   describe('GET /rooms', () => {
     it('возвращает пустой список, если комнат нет', async () => {
-      await request(testApp.server).get('/rooms').expect(200).expect([]);
+      await testApp.api.get('/rooms').expect(200).expect([]);
     });
 
     it('возвращает активные комнаты по возрастанию номера', async () => {
@@ -125,7 +118,7 @@ describe('Rooms (e2e)', () => {
       await seedRoom({ number: 101 });
       await seedRoom({ number: 202, status: RoomStatus.Deleted });
 
-      const { body } = await request(testApp.server).get('/rooms').expect(200);
+      const { body } = await testApp.api.get('/rooms').expect(200);
 
       expect(body.map((room: Room) => room.number)).toEqual([101, 303]);
     });
@@ -135,9 +128,7 @@ describe('Rooms (e2e)', () => {
     it('возвращает комнату', async () => {
       const room = await seedRoom({ hasSeaView: true });
 
-      const { body } = await request(testApp.server)
-        .get(`/rooms/${room.id}`)
-        .expect(200);
+      const { body } = await testApp.api.get(`/rooms/${room.id}`).expect(200);
 
       expect(body).toMatchObject({
         _id: room.id,
@@ -149,7 +140,7 @@ describe('Rooms (e2e)', () => {
     });
 
     it('возвращает 404 для несуществующей комнаты', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .get(`/rooms/${new Types.ObjectId().toString()}`)
         .expect(404);
 
@@ -159,13 +150,11 @@ describe('Rooms (e2e)', () => {
     it('возвращает 404 для удалённой комнаты', async () => {
       const room = await seedRoom({ status: RoomStatus.Deleted });
 
-      await request(testApp.server).get(`/rooms/${room.id}`).expect(404);
+      await testApp.api.get(`/rooms/${room.id}`).expect(404);
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      const { body } = await request(testApp.server)
-        .get('/rooms/not-an-id')
-        .expect(400);
+      const { body } = await testApp.api.get('/rooms/not-an-id').expect(400);
 
       expect(body.message).toEqual(['Некорректный идентификатор']);
     });
@@ -175,7 +164,7 @@ describe('Rooms (e2e)', () => {
     it('меняет только переданные поля', async () => {
       const room = await seedRoom();
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/rooms/${room.id}`)
         .send({ type: RoomType.Suite })
         .expect(200);
@@ -195,7 +184,7 @@ describe('Rooms (e2e)', () => {
       await seedRoom({ number: 101 });
       const room = await seedRoom({ number: 102 });
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/rooms/${room.id}`)
         .send({ number: 101 })
         .expect(409);
@@ -206,7 +195,7 @@ describe('Rooms (e2e)', () => {
     });
 
     it('возвращает 404 для несуществующей комнаты', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/rooms/${new Types.ObjectId().toString()}`)
         .send({ number: 102 })
         .expect(404);
@@ -217,14 +206,14 @@ describe('Rooms (e2e)', () => {
     it('возвращает 404 для удалённой комнаты', async () => {
       const room = await seedRoom({ status: RoomStatus.Deleted });
 
-      await request(testApp.server)
+      await testApp.api
         .patch(`/rooms/${room.id}`)
         .send({ number: 102 })
         .expect(404);
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      await request(testApp.server)
+      await testApp.api
         .patch('/rooms/not-an-id')
         .send({ number: 102 })
         .expect(400);
@@ -250,7 +239,7 @@ describe('Rooms (e2e)', () => {
     ])('возвращает 400: %s', async (_case, dto, messages) => {
       const room = await seedRoom();
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/rooms/${room.id}`)
         .send(dto)
         .expect(400);
@@ -267,12 +256,17 @@ describe('Rooms (e2e)', () => {
 
   describe('DELETE /rooms/:id', () => {
     const seedBooking = (roomId: Types.ObjectId, status: RoomScheduleStatus) =>
-      testApp.roomScheduleModel.create({ roomId, date: '2027-01-10', status });
+      testApp.roomScheduleModel.create({
+        roomId,
+        userId: new Types.ObjectId(),
+        date: '2027-01-10',
+        status,
+      });
 
     it('помечает комнату удалённой, но оставляет запись в базе', async () => {
       const room = await seedRoom();
 
-      await request(testApp.server).delete(`/rooms/${room.id}`).expect(204);
+      await testApp.api.delete(`/rooms/${room.id}`).expect(204);
 
       const saved = await testApp.roomModel.findById(room.id).lean();
       expect(saved?.status).toBe(RoomStatus.Deleted);
@@ -282,14 +276,14 @@ describe('Rooms (e2e)', () => {
       const room = await seedRoom();
       await seedBooking(room._id, RoomScheduleStatus.Cancelled);
 
-      await request(testApp.server).delete(`/rooms/${room.id}`).expect(204);
+      await testApp.api.delete(`/rooms/${room.id}`).expect(204);
     });
 
     it('возвращает 409, если есть активное бронирование', async () => {
       const room = await seedRoom();
       await seedBooking(room._id, RoomScheduleStatus.Booked);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .delete(`/rooms/${room.id}`)
         .expect(409);
 
@@ -299,7 +293,7 @@ describe('Rooms (e2e)', () => {
     });
 
     it('возвращает 404 для несуществующей комнаты', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .delete(`/rooms/${new Types.ObjectId().toString()}`)
         .expect(404);
 
@@ -309,11 +303,11 @@ describe('Rooms (e2e)', () => {
     it('возвращает 404 для уже удалённой комнаты', async () => {
       const room = await seedRoom({ status: RoomStatus.Deleted });
 
-      await request(testApp.server).delete(`/rooms/${room.id}`).expect(404);
+      await testApp.api.delete(`/rooms/${room.id}`).expect(404);
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      await request(testApp.server).delete('/rooms/not-an-id').expect(400);
+      await testApp.api.delete('/rooms/not-an-id').expect(400);
     });
   });
 });

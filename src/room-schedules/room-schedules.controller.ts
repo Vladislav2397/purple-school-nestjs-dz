@@ -8,7 +8,10 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { CurrentUser } from '../auth/current-user.decorator.js';
+import { Roles } from '../auth/roles.decorator.js';
 import { objectIdSchema } from '../common/object-id.schema.js';
+import { Role, type UserDocument } from '../users/user.model.js';
 import {
   createRoomScheduleSchema,
   updateRoomScheduleSchema,
@@ -22,33 +25,46 @@ export class RoomSchedulesController {
   constructor(private readonly roomSchedulesService: RoomSchedulesService) {}
 
   @Post()
+  @Roles(Role.User, Role.Admin)
   create(
     @Body({ schema: createRoomScheduleSchema }) dto: CreateRoomScheduleDto,
+    @CurrentUser() user: UserDocument,
   ) {
-    return this.roomSchedulesService.create(dto);
+    return this.roomSchedulesService.create(dto, user);
   }
 
   @Get()
-  findAll() {
-    return this.roomSchedulesService.findAll();
+  @Roles(Role.User, Role.Admin)
+  findAll(@CurrentUser() user: UserDocument) {
+    return this.roomSchedulesService.findAll(user);
   }
 
   @Get(':id')
-  findOne(@Param('id', { schema: objectIdSchema }) id: string) {
-    return this.roomSchedulesService.findOne(id);
+  @Roles(Role.User, Role.Admin)
+  findOne(
+    @Param('id', { schema: objectIdSchema }) id: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    return this.roomSchedulesService.findOne(id, user);
   }
 
   @Patch(':id')
+  @Roles(Role.Admin)
   update(
     @Param('id', { schema: objectIdSchema }) id: string,
     @Body({ schema: updateRoomScheduleSchema }) dto: UpdateRoomScheduleDto,
+    @CurrentUser() user: UserDocument,
   ) {
-    return this.roomSchedulesService.update(id, dto);
+    return this.roomSchedulesService.update(id, dto, user);
   }
 
   @Delete(':id')
+  @Roles(Role.User, Role.Admin)
   @HttpCode(204)
-  remove(@Param('id', { schema: objectIdSchema }) id: string) {
-    return this.roomSchedulesService.remove(id);
+  remove(
+    @Param('id', { schema: objectIdSchema }) id: string,
+    @CurrentUser() user: UserDocument,
+  ) {
+    return this.roomSchedulesService.remove(id, user);
   }
 }
