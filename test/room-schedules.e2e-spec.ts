@@ -1,5 +1,4 @@
 import { Types } from 'mongoose';
-import request from 'supertest';
 import {
   RoomScheduleStatus,
   type RoomSchedule,
@@ -37,7 +36,7 @@ describe('RoomSchedules (e2e)', () => {
     it('создаёт бронирование', async () => {
       const room = await seedRoom();
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .post('/room-schedules')
         .send({ roomId: room.id, date: DATE })
         .expect(201);
@@ -59,7 +58,7 @@ describe('RoomSchedules (e2e)', () => {
       const room = await seedRoom();
       await seedBooking(room._id, { status: RoomScheduleStatus.Cancelled });
 
-      await request(testApp.server)
+      await testApp.api
         .post('/room-schedules')
         .send({ roomId: room.id, date: DATE })
         .expect(201);
@@ -70,7 +69,7 @@ describe('RoomSchedules (e2e)', () => {
       const otherRoom = await seedRoom({ number: 102 });
       await seedBooking(room._id);
 
-      await request(testApp.server)
+      await testApp.api
         .post('/room-schedules')
         .send({ roomId: otherRoom.id, date: DATE })
         .expect(201);
@@ -80,7 +79,7 @@ describe('RoomSchedules (e2e)', () => {
       const room = await seedRoom();
       await seedBooking(room._id);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .post('/room-schedules')
         .send({ roomId: room.id, date: DATE })
         .expect(409);
@@ -92,7 +91,7 @@ describe('RoomSchedules (e2e)', () => {
     it('при одновременных запросах создаёт только одно бронирование', async () => {
       const room = await seedRoom();
       const book = () =>
-        request(testApp.server)
+        testApp.api
           .post('/room-schedules')
           .send({ roomId: room.id, date: DATE });
 
@@ -104,7 +103,7 @@ describe('RoomSchedules (e2e)', () => {
     });
 
     it('возвращает 404, если комнаты не существует', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .post('/room-schedules')
         .send({ roomId: new Types.ObjectId().toString(), date: DATE })
         .expect(404);
@@ -116,14 +115,14 @@ describe('RoomSchedules (e2e)', () => {
     it('возвращает 404, если комната удалена', async () => {
       const room = await seedRoom({ status: RoomStatus.Deleted });
 
-      await request(testApp.server)
+      await testApp.api
         .post('/room-schedules')
         .send({ roomId: room.id, date: DATE })
         .expect(404);
     });
 
     it('возвращает 400 и сообщения валидатора, если тело пустое', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .post('/room-schedules')
         .send({})
         .expect(400);
@@ -166,7 +165,7 @@ describe('RoomSchedules (e2e)', () => {
     ])('возвращает 400: %s', async (_case, override, messages) => {
       const room = await seedRoom();
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .post('/room-schedules')
         .send({ roomId: room.id, date: DATE, ...override })
         .expect(400);
@@ -178,10 +177,7 @@ describe('RoomSchedules (e2e)', () => {
 
   describe('GET /room-schedules', () => {
     it('возвращает пустой список, если бронирований нет', async () => {
-      await request(testApp.server)
-        .get('/room-schedules')
-        .expect(200)
-        .expect([]);
+      await testApp.api.get('/room-schedules').expect(200).expect([]);
     });
 
     it('возвращает активные бронирования по возрастанию даты', async () => {
@@ -193,9 +189,7 @@ describe('RoomSchedules (e2e)', () => {
         status: RoomScheduleStatus.Cancelled,
       });
 
-      const { body } = await request(testApp.server)
-        .get('/room-schedules')
-        .expect(200);
+      const { body } = await testApp.api.get('/room-schedules').expect(200);
 
       expect(body.map((booking: RoomSchedule) => booking.date)).toEqual([
         '2027-01-01',
@@ -209,7 +203,7 @@ describe('RoomSchedules (e2e)', () => {
       const room = await seedRoom();
       const booking = await seedBooking(room._id);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .get(`/room-schedules/${booking.id}`)
         .expect(200);
 
@@ -222,7 +216,7 @@ describe('RoomSchedules (e2e)', () => {
     });
 
     it('возвращает 404 для несуществующего бронирования', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .get(`/room-schedules/${new Types.ObjectId().toString()}`)
         .expect(404);
 
@@ -235,13 +229,11 @@ describe('RoomSchedules (e2e)', () => {
         status: RoomScheduleStatus.Cancelled,
       });
 
-      await request(testApp.server)
-        .get(`/room-schedules/${booking.id}`)
-        .expect(404);
+      await testApp.api.get(`/room-schedules/${booking.id}`).expect(404);
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .get('/room-schedules/not-an-id')
         .expect(400);
 
@@ -254,7 +246,7 @@ describe('RoomSchedules (e2e)', () => {
       const room = await seedRoom();
       const booking = await seedBooking(room._id);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/room-schedules/${booking.id}`)
         .send({ date: OTHER_DATE })
         .expect(200);
@@ -274,7 +266,7 @@ describe('RoomSchedules (e2e)', () => {
       const otherRoom = await seedRoom({ number: 102 });
       const booking = await seedBooking(room._id);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/room-schedules/${booking.id}`)
         .send({ roomId: otherRoom.id })
         .expect(200);
@@ -291,7 +283,7 @@ describe('RoomSchedules (e2e)', () => {
       await seedBooking(room._id, { date: OTHER_DATE });
       const booking = await seedBooking(room._id);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/room-schedules/${booking.id}`)
         .send({ date: OTHER_DATE })
         .expect(409);
@@ -305,7 +297,7 @@ describe('RoomSchedules (e2e)', () => {
       const room = await seedRoom();
       const booking = await seedBooking(room._id);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/room-schedules/${booking.id}`)
         .send({ roomId: new Types.ObjectId().toString() })
         .expect(404);
@@ -316,7 +308,7 @@ describe('RoomSchedules (e2e)', () => {
     });
 
     it('возвращает 404 для несуществующего бронирования', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/room-schedules/${new Types.ObjectId().toString()}`)
         .send({ date: OTHER_DATE })
         .expect(404);
@@ -330,14 +322,14 @@ describe('RoomSchedules (e2e)', () => {
         status: RoomScheduleStatus.Cancelled,
       });
 
-      await request(testApp.server)
+      await testApp.api
         .patch(`/room-schedules/${booking.id}`)
         .send({ date: OTHER_DATE })
         .expect(404);
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      await request(testApp.server)
+      await testApp.api
         .patch('/room-schedules/not-an-id')
         .send({ date: OTHER_DATE })
         .expect(400);
@@ -364,7 +356,7 @@ describe('RoomSchedules (e2e)', () => {
       const room = await seedRoom();
       const booking = await seedBooking(room._id);
 
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .patch(`/room-schedules/${booking.id}`)
         .send(dto)
         .expect(400);
@@ -383,16 +375,14 @@ describe('RoomSchedules (e2e)', () => {
       const room = await seedRoom();
       const booking = await seedBooking(room._id);
 
-      await request(testApp.server)
-        .delete(`/room-schedules/${booking.id}`)
-        .expect(204);
+      await testApp.api.delete(`/room-schedules/${booking.id}`).expect(204);
 
       const saved = await testApp.roomScheduleModel.findById(booking.id).lean();
       expect(saved?.status).toBe(RoomScheduleStatus.Cancelled);
     });
 
     it('возвращает 404 для несуществующего бронирования', async () => {
-      const { body } = await request(testApp.server)
+      const { body } = await testApp.api
         .delete(`/room-schedules/${new Types.ObjectId().toString()}`)
         .expect(404);
 
@@ -405,15 +395,11 @@ describe('RoomSchedules (e2e)', () => {
         status: RoomScheduleStatus.Cancelled,
       });
 
-      await request(testApp.server)
-        .delete(`/room-schedules/${booking.id}`)
-        .expect(404);
+      await testApp.api.delete(`/room-schedules/${booking.id}`).expect(404);
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      await request(testApp.server)
-        .delete('/room-schedules/not-an-id')
-        .expect(400);
+      await testApp.api.delete('/room-schedules/not-an-id').expect(400);
     });
   });
 });

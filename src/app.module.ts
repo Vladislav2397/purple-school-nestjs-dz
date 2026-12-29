@@ -4,6 +4,8 @@ import { APP_PIPE } from '@nestjs/core';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
+import { UsersModule } from './users/users.module.js';
 import { RoomsModule } from './rooms/rooms.module.js';
 import { RoomSchedulesModule } from './room-schedules/room-schedules.module.js';
 
@@ -18,6 +20,8 @@ import { RoomSchedulesModule } from './room-schedules/room-schedules.module.js';
         waitForModelInit: true,
       }),
     }),
+    UsersModule,
+    AuthModule,
     RoomsModule,
     RoomSchedulesModule,
   ],

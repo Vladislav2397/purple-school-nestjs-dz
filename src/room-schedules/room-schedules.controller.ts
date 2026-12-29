@@ -8,7 +8,9 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { Roles } from '../auth/roles.decorator.js';
 import { objectIdSchema } from '../common/object-id.schema.js';
+import { Role } from '../users/user.model.js';
 import {
   createRoomScheduleSchema,
   updateRoomScheduleSchema,
@@ -22,6 +24,7 @@ export class RoomSchedulesController {
   constructor(private readonly roomSchedulesService: RoomSchedulesService) {}
 
   @Post()
+  @Roles(Role.User, Role.Admin)
   create(
     @Body({ schema: createRoomScheduleSchema }) dto: CreateRoomScheduleDto,
   ) {
@@ -29,16 +32,19 @@ export class RoomSchedulesController {
   }
 
   @Get()
+  @Roles(Role.User, Role.Admin)
   findAll() {
     return this.roomSchedulesService.findAll();
   }
 
   @Get(':id')
+  @Roles(Role.User, Role.Admin)
   findOne(@Param('id', { schema: objectIdSchema }) id: string) {
     return this.roomSchedulesService.findOne(id);
   }
 
   @Patch(':id')
+  @Roles(Role.Admin)
   update(
     @Param('id', { schema: objectIdSchema }) id: string,
     @Body({ schema: updateRoomScheduleSchema }) dto: UpdateRoomScheduleDto,
@@ -47,6 +53,7 @@ export class RoomSchedulesController {
   }
 
   @Delete(':id')
+  @Roles(Role.User, Role.Admin)
   @HttpCode(204)
   remove(@Param('id', { schema: objectIdSchema }) id: string) {
     return this.roomSchedulesService.remove(id);
