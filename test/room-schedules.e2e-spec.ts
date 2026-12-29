@@ -122,22 +122,56 @@ describe('RoomSchedules (e2e)', () => {
         .expect(404);
     });
 
+    it('возвращает 400 и сообщения валидатора, если тело пустое', async () => {
+      const { body } = await request(testApp.server)
+        .post('/room-schedules')
+        .send({})
+        .expect(400);
+
+      expect(body.message).toEqual([
+        'roomId: Поле не передано',
+        'date: Поле не передано',
+      ]);
+      expect(await testApp.roomScheduleModel.countDocuments()).toBe(0);
+    });
+
     it.each([
-      ['нет даты', { date: undefined }],
-      ['нет комнаты', { roomId: undefined }],
-      ['некорректный roomId', { roomId: 'not-an-id' }],
-      ['дата в другом формате', { date: '10.01.2027' }],
-      ['дата со временем', { date: '2027-01-10T12:00:00Z' }],
-      ['несуществующая дата', { date: '2027-02-30' }],
-      ['лишнее поле', { status: RoomScheduleStatus.Cancelled }],
-    ])('возвращает 400: %s', async (_case, override) => {
+      ['нет даты', { date: undefined }, ['date: Поле не передано']],
+      ['нет комнаты', { roomId: undefined }, ['roomId: Поле не передано']],
+      [
+        'некорректный roomId',
+        { roomId: 'not-an-id' },
+        ['roomId: Некорректный идентификатор'],
+      ],
+      [
+        'дата в другом формате',
+        { date: '10.01.2027' },
+        ['date: Ожидается дата в формате YYYY-MM-DD'],
+      ],
+      [
+        'дата со временем',
+        { date: '2027-01-10T12:00:00Z' },
+        ['date: Ожидается дата в формате YYYY-MM-DD'],
+      ],
+      [
+        'несуществующая дата',
+        { date: '2027-02-30' },
+        ['date: Ожидается дата в формате YYYY-MM-DD'],
+      ],
+      [
+        'лишнее поле',
+        { status: RoomScheduleStatus.Cancelled },
+        ['Unrecognized key: "status"'],
+      ],
+    ])('возвращает 400: %s', async (_case, override, messages) => {
       const room = await seedRoom();
 
-      await request(testApp.server)
+      const { body } = await request(testApp.server)
         .post('/room-schedules')
         .send({ roomId: room.id, date: DATE, ...override })
         .expect(400);
 
+      expect(body.message).toEqual(messages);
       expect(await testApp.roomScheduleModel.countDocuments()).toBe(0);
     });
   });
@@ -207,9 +241,11 @@ describe('RoomSchedules (e2e)', () => {
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      await request(testApp.server)
+      const { body } = await request(testApp.server)
         .get('/room-schedules/not-an-id')
         .expect(400);
+
+      expect(body.message).toEqual(['Некорректный идентификатор']);
     });
   });
 
@@ -308,19 +344,32 @@ describe('RoomSchedules (e2e)', () => {
     });
 
     it.each([
-      ['пустое тело', {}],
-      ['некорректный roomId', { roomId: 'not-an-id' }],
-      ['несуществующая дата', { date: '2027-02-30' }],
-      ['лишнее поле', { status: RoomScheduleStatus.Cancelled }],
-    ])('возвращает 400: %s', async (_case, dto) => {
+      ['пустое тело', {}, ['Нет полей для обновления']],
+      [
+        'некорректный roomId',
+        { roomId: 'not-an-id' },
+        ['roomId: Некорректный идентификатор'],
+      ],
+      [
+        'несуществующая дата',
+        { date: '2027-02-30' },
+        ['date: Ожидается дата в формате YYYY-MM-DD'],
+      ],
+      [
+        'лишнее поле',
+        { status: RoomScheduleStatus.Cancelled },
+        ['Unrecognized key: "status"', 'Нет полей для обновления'],
+      ],
+    ])('возвращает 400: %s', async (_case, dto, messages) => {
       const room = await seedRoom();
       const booking = await seedBooking(room._id);
 
-      await request(testApp.server)
+      const { body } = await request(testApp.server)
         .patch(`/room-schedules/${booking.id}`)
         .send(dto)
         .expect(400);
 
+      expect(body.message).toEqual(messages);
       const saved = await testApp.roomScheduleModel.findById(booking.id).lean();
       expect(saved).toMatchObject({
         date: DATE,

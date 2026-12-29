@@ -67,24 +67,50 @@ describe('Rooms (e2e)', () => {
     });
 
     it.each([
-      ['пустое тело', {}],
-      ['нет номера', { type: RoomType.Standard }],
-      ['нет типа', { number: 101 }],
-      ['номер строкой', { number: '101', type: RoomType.Standard }],
-      ['нулевой номер', { number: 0, type: RoomType.Standard }],
-      ['дробный номер', { number: 1.5, type: RoomType.Standard }],
-      ['неизвестный тип', { number: 101, type: 'penthouse' }],
+      [
+        'пустое тело',
+        {},
+        ['number: Поле не передано', 'type: Поле не передано'],
+      ],
+      ['нет номера', { type: RoomType.Standard }, ['number: Поле не передано']],
+      ['нет типа', { number: 101 }, ['type: Поле не передано']],
+      [
+        'номер строкой',
+        { number: '101', type: RoomType.Standard },
+        ['number: Ожидается число'],
+      ],
+      [
+        'нулевой номер',
+        { number: 0, type: RoomType.Standard },
+        ['number: Ожидается положительное целое число'],
+      ],
+      [
+        'дробный номер',
+        { number: 1.5, type: RoomType.Standard },
+        ['number: Ожидается целое число'],
+      ],
+      [
+        'неизвестный тип',
+        { number: 101, type: 'penthouse' },
+        ['type: Допустимые значения: standard, comfort, suite'],
+      ],
       [
         'hasSeaView не boolean',
         { number: 101, type: RoomType.Standard, hasSeaView: 'yes' },
+        ['hasSeaView: Ожидается булево значение'],
       ],
       [
         'лишнее поле',
         { number: 101, type: RoomType.Standard, status: RoomStatus.Deleted },
+        ['Unrecognized key: "status"'],
       ],
-    ])('возвращает 400: %s', async (_case, dto) => {
-      await request(testApp.server).post('/rooms').send(dto).expect(400);
+    ])('возвращает 400: %s', async (_case, dto, messages) => {
+      const { body } = await request(testApp.server)
+        .post('/rooms')
+        .send(dto)
+        .expect(400);
 
+      expect(body.message).toEqual(messages);
       expect(await testApp.roomModel.countDocuments()).toBe(0);
     });
   });
@@ -137,7 +163,11 @@ describe('Rooms (e2e)', () => {
     });
 
     it('возвращает 400 для некорректного id', async () => {
-      await request(testApp.server).get('/rooms/not-an-id').expect(400);
+      const { body } = await request(testApp.server)
+        .get('/rooms/not-an-id')
+        .expect(400);
+
+      expect(body.message).toEqual(['Некорректный идентификатор']);
     });
   });
 
@@ -201,18 +231,31 @@ describe('Rooms (e2e)', () => {
     });
 
     it.each([
-      ['пустое тело', {}],
-      ['отрицательный номер', { number: -1 }],
-      ['неизвестный тип', { type: 'penthouse' }],
-      ['лишнее поле', { status: RoomStatus.Deleted }],
-    ])('возвращает 400: %s', async (_case, dto) => {
+      ['пустое тело', {}, ['Нет полей для обновления']],
+      [
+        'отрицательный номер',
+        { number: -1 },
+        ['number: Ожидается положительное целое число'],
+      ],
+      [
+        'неизвестный тип',
+        { type: 'penthouse' },
+        ['type: Допустимые значения: standard, comfort, suite'],
+      ],
+      [
+        'лишнее поле',
+        { status: RoomStatus.Deleted },
+        ['Unrecognized key: "status"', 'Нет полей для обновления'],
+      ],
+    ])('возвращает 400: %s', async (_case, dto, messages) => {
       const room = await seedRoom();
 
-      await request(testApp.server)
+      const { body } = await request(testApp.server)
         .patch(`/rooms/${room.id}`)
         .send(dto)
         .expect(400);
 
+      expect(body.message).toEqual(messages);
       const saved = await testApp.roomModel.findById(room.id).lean();
       expect(saved).toMatchObject({
         number: 101,
