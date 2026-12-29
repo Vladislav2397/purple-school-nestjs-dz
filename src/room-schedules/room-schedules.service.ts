@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { duplicateKeyToConflict } from '../common/duplicate-key.js';
 import { RoomsService } from '../rooms/rooms.service.js';
+import { Role, type UserDocument } from '../users/user.model.js';
 import {
   RoomSchedule,
   RoomScheduleStatus,
@@ -23,29 +24,35 @@ export class RoomSchedulesService {
     private readonly roomsService: RoomsService,
   ) {}
 
-  async create(dto: CreateRoomScheduleDto): Promise<RoomScheduleDocument> {
+  async create(
+    dto: CreateRoomScheduleDto,
+    user: UserDocument,
+  ): Promise<RoomScheduleDocument> {
     // 404, если комнаты нет или она удалена
     await this.roomsService.findOne(dto.roomId);
     // Поиска по roomId + date перед созданием нет намеренно: два одновременных запроса
     // могут оба не найти запись и оба создать бронь. Повтор отклоняет уникальный индекс
     // (см. room-schedule.model.ts), его ошибку превращаем в 409.
     try {
-      return await new this.roomScheduleModel(dto).save();
+      return await new this.roomScheduleModel({
+        ...dto,
+        userId: user._id,
+      }).save();
     } catch (error) {
       throw duplicateKeyToConflict(error, DATE_TAKEN);
     }
   }
 
-  findAll(): Promise<RoomScheduleDocument[]> {
+  findAll(user: UserDocument): Promise<RoomScheduleDocument[]> {
     return this.roomScheduleModel
-      .find({ status: RoomScheduleStatus.Booked })
+      .find(accessibleFilter(user))
       .sort({ date: 1, _id: 1 })
       .exec();
   }
 
-  async findOne(id: string): Promise<RoomScheduleDocument> {
+  async findOne(id: string, user: UserDocument): Promise<RoomScheduleDocument> {
     const roomSchedule = await this.roomScheduleModel
-      .findOne({ _id: id, status: RoomScheduleStatus.Booked })
+      .findOne({ _id: id, ...accessibleFilter(user) })
       .exec();
     return roomSchedule ?? notFound();
   }
@@ -53,13 +60,14 @@ export class RoomSchedulesService {
   async update(
     id: string,
     dto: UpdateRoomScheduleDto,
+    user: UserDocument,
   ): Promise<RoomScheduleDocument> {
-    const current = await this.findOne(id);
+    const current = await this.findOne(id, user);
     await this.roomsService.findOne(dto.roomId ?? current.roomId.toString());
     try {
       const updated = await this.roomScheduleModel
         .findOneAndUpdate(
-          { _id: id, status: RoomScheduleStatus.Booked },
+          { _id: id, ...accessibleFilter(user) },
           { $set: dto },
           { returnDocument: 'after' },
         )
@@ -71,10 +79,10 @@ export class RoomSchedulesService {
   }
 
   // Soft delete: бронирование отменяется, запись остаётся в базе
-  async remove(id: string): Promise<void> {
+  async remove(id: string, user: UserDocument): Promise<void> {
     const { matchedCount } = await this.roomScheduleModel
       .updateOne(
-        { _id: id, status: RoomScheduleStatus.Booked },
+        { _id: id, ...accessibleFilter(user) },
         { $set: { status: RoomScheduleStatus.Cancelled } },
       )
       .exec();
@@ -82,6 +90,14 @@ export class RoomSchedulesService {
       notFound();
     }
   }
+}
+
+// Владельца проверяем в запросе к базе: RolesGuard знает только роль, но не запись.
+// admin видит все активные брони, остальные только свои, чужая бронь даёт 404.
+function accessibleFilter(user: UserDocument) {
+  return user.role === Role.Admin
+    ? { status: RoomScheduleStatus.Booked }
+    : { userId: user._id, status: RoomScheduleStatus.Booked };
 }
 
 function notFound(): never {

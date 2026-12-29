@@ -4,7 +4,8 @@ import {
   type RoomSchedule,
 } from '../src/room-schedules/room-schedule.model.js';
 import { RoomStatus, RoomType, type Room } from '../src/rooms/room.model.js';
-import { createTestApp, type TestApp } from './test-app.js';
+import { Role } from '../src/users/user.model.js';
+import { createTestApp, type TestApp, type TestUser } from './test-app.js';
 
 const BOOKING_NOT_FOUND = 'Бронирование не найдено';
 const ROOM_NOT_FOUND = 'Комната не найдена';
@@ -30,7 +31,13 @@ describe('RoomSchedules (e2e)', () => {
   const seedBooking = (
     roomId: Types.ObjectId,
     data: Partial<RoomSchedule> = {},
-  ) => testApp.roomScheduleModel.create({ roomId, date: DATE, ...data });
+  ) =>
+    testApp.roomScheduleModel.create({
+      roomId,
+      userId: new Types.ObjectId(),
+      date: DATE,
+      ...data,
+    });
 
   describe('POST /room-schedules', () => {
     it('создаёт бронирование', async () => {
@@ -400,6 +407,79 @@ describe('RoomSchedules (e2e)', () => {
 
     it('возвращает 400 для некорректного id', async () => {
       await testApp.api.delete('/room-schedules/not-an-id').expect(400);
+    });
+  });
+
+  describe('владелец бронирования', () => {
+    let owner: TestUser;
+    let stranger: TestUser;
+
+    beforeAll(async () => {
+      owner = await testApp.signIn(Role.User);
+      stranger = await testApp.signIn(Role.User);
+    });
+
+    const seedOwnBooking = async () => {
+      const room = await seedRoom();
+      return seedBooking(room._id, { userId: owner.user._id });
+    };
+
+    it('записывает владельцем текущего пользователя', async () => {
+      const room = await seedRoom();
+
+      const { body } = await owner.api
+        .post('/room-schedules')
+        .send({ roomId: room.id, date: DATE })
+        .expect(201);
+
+      expect(body.userId).toBe(owner.user.id);
+      const saved = await testApp.roomScheduleModel.findById(body._id).lean();
+      expect(saved?.userId.toString()).toBe(owner.user.id);
+    });
+
+    it('не принимает userId в теле запроса', async () => {
+      const room = await seedRoom();
+
+      await owner.api
+        .post('/room-schedules')
+        .send({ roomId: room.id, date: DATE, userId: stranger.user.id })
+        .expect(400);
+    });
+
+    it('показывает пользователю только его брони, а admin все', async () => {
+      const own = await seedOwnBooking();
+      await seedBooking(own.roomId, {
+        userId: stranger.user._id,
+        date: OTHER_DATE,
+      });
+
+      const forOwner = await owner.api.get('/room-schedules').expect(200);
+      const forAdmin = await testApp.api.get('/room-schedules').expect(200);
+
+      expect(forOwner.body).toHaveLength(1);
+      expect(forOwner.body[0]._id).toBe(own.id);
+      expect(forAdmin.body).toHaveLength(2);
+    });
+
+    it('отдаёт владельцу его бронь, а другому пользователю 404', async () => {
+      const booking = await seedOwnBooking();
+
+      await owner.api.get(`/room-schedules/${booking.id}`).expect(200);
+      const { body } = await stranger.api
+        .get(`/room-schedules/${booking.id}`)
+        .expect(404);
+
+      expect(body.message).toBe(BOOKING_NOT_FOUND);
+    });
+
+    it('не даёт другому пользователю отменить чужую бронь', async () => {
+      const booking = await seedOwnBooking();
+
+      await stranger.api.delete(`/room-schedules/${booking.id}`).expect(404);
+      const saved = await testApp.roomScheduleModel.findById(booking.id).lean();
+      expect(saved?.status).toBe(RoomScheduleStatus.Booked);
+
+      await owner.api.delete(`/room-schedules/${booking.id}`).expect(204);
     });
   });
 });

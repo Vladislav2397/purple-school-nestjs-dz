@@ -256,7 +256,12 @@ describe('Rooms (e2e)', () => {
 
   describe('DELETE /rooms/:id', () => {
     const seedBooking = (roomId: Types.ObjectId, status: RoomScheduleStatus) =>
-      testApp.roomScheduleModel.create({ roomId, date: '2027-01-10', status });
+      testApp.roomScheduleModel.create({
+        roomId,
+        userId: new Types.ObjectId(),
+        date: '2027-01-10',
+        status,
+      });
 
     it('помечает комнату удалённой, но оставляет запись в базе', async () => {
       const room = await seedRoom();
