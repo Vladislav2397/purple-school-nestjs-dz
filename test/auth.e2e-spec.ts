@@ -125,6 +125,10 @@ describe('Auth (e2e)', () => {
       await api.post('/users').send(USER).expect(403);
       await api.get(`/users/${user.id}`).expect(403);
       await api.get(`/users/email/${user.email}`).expect(403);
+      await api
+        .get('/room-schedules/statistics')
+        .query({ month: '2027-01' })
+        .expect(403);
       await api.get('/rooms').expect(200);
     });
 

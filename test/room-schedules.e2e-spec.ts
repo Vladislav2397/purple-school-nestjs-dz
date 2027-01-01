@@ -1,4 +1,5 @@
 import { Types } from 'mongoose';
+import request from 'supertest';
 import {
   RoomScheduleStatus,
   type RoomSchedule,
@@ -480,6 +481,124 @@ describe('RoomSchedules (e2e)', () => {
       expect(saved?.status).toBe(RoomScheduleStatus.Booked);
 
       await owner.api.delete(`/room-schedules/${booking.id}`).expect(204);
+    });
+  });
+
+  describe('GET /room-schedules/statistics', () => {
+    const MONTH = '2027-01';
+
+    it('возвращает пустой список, если активных комнат нет', async () => {
+      await testApp.api
+        .get('/room-schedules/statistics')
+        .query({ month: MONTH })
+        .expect(200)
+        .expect([]);
+    });
+
+    it('считает дни бронирования по каждой комнате за месяц', async () => {
+      const popular = await seedRoom({ number: 101 });
+      const quiet = await seedRoom({ number: 102 });
+      await seedRoom({ number: 103 });
+      await seedBooking(popular._id, { date: '2027-01-01' });
+      await seedBooking(popular._id, { date: '2027-01-31' });
+      await seedBooking(quiet._id, { date: '2027-01-15' });
+
+      const { body } = await testApp.api
+        .get('/room-schedules/statistics')
+        .query({ month: MONTH })
+        .expect(200);
+
+      expect(body).toEqual([
+        { roomNumber: 101, bookedDays: 2 },
+        { roomNumber: 102, bookedDays: 1 },
+        { roomNumber: 103, bookedDays: 0 },
+      ]);
+    });
+
+    it('не учитывает отменённые брони и брони других месяцев', async () => {
+      const room = await seedRoom({ number: 101 });
+      await seedBooking(room._id, { date: '2026-12-31' });
+      await seedBooking(room._id, { date: '2027-01-10' });
+      await seedBooking(room._id, {
+        date: '2027-01-11',
+        status: RoomScheduleStatus.Cancelled,
+      });
+      await seedBooking(room._id, { date: '2027-02-01' });
+
+      const { body } = await testApp.api
+        .get('/room-schedules/statistics')
+        .query({ month: MONTH })
+        .expect(200);
+
+      expect(body).toEqual([{ roomNumber: 101, bookedDays: 1 }]);
+    });
+
+    it('не включает удалённые комнаты', async () => {
+      await seedRoom({ number: 101, status: RoomStatus.Deleted });
+      const active = await seedRoom({ number: 102 });
+      await seedBooking(active._id, { date: '2027-01-10' });
+
+      const { body } = await testApp.api
+        .get('/room-schedules/statistics')
+        .query({ month: MONTH })
+        .expect(200);
+
+      expect(body).toEqual([{ roomNumber: 102, bookedDays: 1 }]);
+    });
+
+    it('считает декабрь отдельно от января следующего года', async () => {
+      const room = await seedRoom({ number: 101 });
+      await seedBooking(room._id, { date: '2026-12-31' });
+      await seedBooking(room._id, { date: '2027-01-01' });
+
+      const { body } = await testApp.api
+        .get('/room-schedules/statistics')
+        .query({ month: '2026-12' })
+        .expect(200);
+
+      expect(body).toEqual([{ roomNumber: 101, bookedDays: 1 }]);
+    });
+
+    it('возвращает 403 для роли user', async () => {
+      const { api } = await testApp.signIn(Role.User);
+
+      await api
+        .get('/room-schedules/statistics')
+        .query({ month: MONTH })
+        .expect(403);
+    });
+
+    it('возвращает 401 без токена', async () => {
+      await request(testApp.server)
+        .get('/room-schedules/statistics')
+        .query({ month: MONTH })
+        .expect(401);
+    });
+
+    it.each([
+      ['месяц не передан', undefined, ['month: Поле не передано']],
+      [
+        'месяц без ведущего нуля',
+        '2027-1',
+        ['month: Ожидается месяц в формате YYYY-MM'],
+      ],
+      [
+        'дата вместо месяца',
+        '2027-01-10',
+        ['month: Ожидается месяц в формате YYYY-MM'],
+      ],
+      [
+        'несуществующий месяц',
+        '2027-13',
+        ['month: Ожидается месяц в формате YYYY-MM'],
+      ],
+    ])('возвращает 400: %s', async (_case, month, messages) => {
+      const { body } = await testApp.api
+        .get('/room-schedules/statistics')
+        .query(month === undefined ? {} : { month })
+        .expect(400);
+
+      expect(body.message).toEqual(messages);
     });
   });
 });

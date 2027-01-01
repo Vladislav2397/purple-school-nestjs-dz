@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import { duplicateKeyToConflict } from '../common/duplicate-key.js';
+import { Room, RoomStatus } from '../rooms/room.model.js';
 import { RoomsService } from '../rooms/rooms.service.js';
 import { Role, type UserDocument } from '../users/user.model.js';
 import {
@@ -11,6 +12,7 @@ import {
 } from './room-schedule.model.js';
 import type {
   CreateRoomScheduleDto,
+  RoomBookingStatistics,
   UpdateRoomScheduleDto,
 } from './room-schedules.schemas.js';
 
@@ -21,6 +23,8 @@ export class RoomSchedulesService {
   constructor(
     @InjectModel(RoomSchedule.name)
     private readonly roomScheduleModel: Model<RoomSchedule>,
+    @InjectModel(Room.name)
+    private readonly roomModel: Model<Room>,
     private readonly roomsService: RoomsService,
   ) {}
 
@@ -78,6 +82,43 @@ export class RoomSchedulesService {
     }
   }
 
+  // Считаем дни на стороне MongoDB: одна активная бронь — один день комнаты.
+  // Комнаты без броней тоже попадают в отчёт с нулём, иначе нельзя увидеть
+  // наименее загруженные номера.
+  getStatistics(month: string): Promise<RoomBookingStatistics[]> {
+    const { from, toExclusive } = monthRange(month);
+    return this.roomModel
+      .aggregate<RoomBookingStatistics>([
+        { $match: { status: RoomStatus.Active } },
+        {
+          $lookup: {
+            from: 'room_schedules',
+            let: { roomId: '$_id' },
+            pipeline: [
+              {
+                $match: {
+                  $expr: { $eq: ['$roomId', '$$roomId'] },
+                  status: RoomScheduleStatus.Booked,
+                  date: { $gte: from, $lt: toExclusive },
+                },
+              },
+              { $count: 'bookedDays' },
+            ],
+            as: 'stats',
+          },
+        },
+        {
+          $project: {
+            _id: 0,
+            roomNumber: '$number',
+            bookedDays: { $ifNull: [{ $first: '$stats.bookedDays' }, 0] },
+          },
+        },
+        { $sort: { roomNumber: 1 } },
+      ])
+      .exec();
+  }
+
   // Soft delete: бронирование отменяется, запись остаётся в базе
   async remove(id: string, user: UserDocument): Promise<void> {
     const { matchedCount } = await this.roomScheduleModel
@@ -102,4 +143,15 @@ function accessibleFilter(user: UserDocument) {
 
 function notFound(): never {
   throw new NotFoundException('Бронирование не найдено');
+}
+
+// Даты хранятся строками YYYY-MM-DD, поэтому границы месяца сравниваются лексикографически
+function monthRange(month: string): { from: string; toExclusive: string } {
+  const year = Number(month.slice(0, 4));
+  const monthNumber = Number(month.slice(5, 7));
+  const from = `${month}-01`;
+  const nextYear = monthNumber === 12 ? year + 1 : year;
+  const nextMonth = monthNumber === 12 ? 1 : monthNumber + 1;
+  const toExclusive = `${nextYear}-${String(nextMonth).padStart(2, '0')}-01`;
+  return { from, toExclusive };
 }
