@@ -51,7 +51,7 @@ $ npm run start:prod
 $ npm run test
 
 # e2e tests (require a running MongoDB)
-$ docker compose up -d
+$ docker compose up -d mongo
 $ npm run test:e2e
 
 # test coverage
